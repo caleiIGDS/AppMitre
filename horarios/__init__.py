@@ -29,7 +29,7 @@ if PRODUCCION and not (os.environ.get('SHEETS_PROXY_URL') and os.environ.get('SH
         "Faltan SHEETS_PROXY_URL / SHEETS_PROXY_SECRET en el entorno. Sin ellas no se "
         "puede bajar la planilla privada de horarios: no se arranca en producción.")
 
-# Los PDF del servidor complementan la impresión local de la app.
+# Los PDF de la app y de agentes externos se generan en el servidor.
 from . import rutas  # noqa: E402,F401
 from .datos import init_db, cargar_inicial  # noqa: E402,F401
 # La API de la app instalable de horarios (/app-horarios/api). Mismo gate de sesión.

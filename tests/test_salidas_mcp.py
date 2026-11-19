@@ -12,6 +12,7 @@ import accesos
 from config import ahora
 import salidas
 import salidas_mcp
+import gestion
 
 
 class SalidasMCP(unittest.TestCase):
@@ -25,6 +26,7 @@ class SalidasMCP(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         raiz = Path(tmp.name)
         for parche in (
+            patch.object(gestion, 'DB_PATH', str(raiz / 'gestion.db')),
             patch.object(salidas, 'DB_PATH', str(raiz / 'salidas.db')),
             patch.object(salidas, 'PDF_DIR', str(raiz / 'pdf')),
             patch.object(accesos, 'DB_PATH', str(raiz / 'accesos.db')),
@@ -32,6 +34,8 @@ class SalidasMCP(unittest.TestCase):
             parche.start()
             self.addCleanup(parche.stop)
         hoy = ahora()
+        with closing(gestion.conectar_registro()) as con, con:
+            con.executescript(gestion.SCHEMA_REGISTRO)
         with closing(salidas.conectar()) as con, con:
             con.executescript(salidas.SCHEMA)
             con.executemany('''INSERT INTO salidas

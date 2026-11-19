@@ -9,7 +9,8 @@
 ## Simplificación de accesos MCP
 
 OAuth reemplazado por tres tokens Bearer: Horarios, Gestión consulta sin ubicaciones y Gestión administración. Se retiraron la clave exclusiva de Salidas y el relleno por código de pestaña. No cambia el padrón local ni los legajos guardados.
-Pendiente: configurar los tres tokens en el `.env` de PythonAnywhere y desplegar; después actualizar los plugins existentes con los paquetes 2.0.0 y verificar desde el cliente. El ID guardado de Gestión no se encontró en la cuenta; no crear un duplicado sin resolverlo.
+Gestión 2.1.0 agrega administración por MCP (recursos, bajas, unidades, movimientos, kits, fotos, inventarios y accesos), conserva el token de consulta y actualiza la skill del paquete. Incluye Registro MCP en Inventarios: solo cambios efectivos, sin consultas ni reintentos duplicados. Verificado con SQLite/fotos sintéticas, API web, HTTP local y navegación de la app compilada.
+Pendiente: configurar los tres tokens en el `.env` de PythonAnywhere y desplegar; después actualizar los plugins existentes (Horarios 2.0.0, Gestión 2.1.0) y verificar desde el cliente. El ID guardado de Gestión sigue devolviendo «Plugin not found»; no crear un duplicado sin resolverlo.
 
 <!-- 
 Formato para agregar tareas:

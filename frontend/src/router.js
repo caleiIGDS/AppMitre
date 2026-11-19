@@ -13,6 +13,7 @@ const routes = [
   { path: '/entrar', name: 'entrar', component: () => import('./vistas/Entrar.vue'), meta: { titulo: 'Entrar' } },
 
   { path: '/inventarios', name: 'inventarios', component: () => import('./vistas/gestion/Inventarios.vue'), meta: { titulo: 'Inventarios' } },
+  { path: '/registro-mcp', name: 'registro-mcp', component: () => import('./vistas/gestion/RegistroMcp.vue'), meta: { titulo: 'Registro MCP' } },
   { path: '/:inv', redirect: (to) => ({ name: 'recursos', params: to.params }) },
   {
     path: '/:inv/entrar', name: 'inventario-entrar', props: true,

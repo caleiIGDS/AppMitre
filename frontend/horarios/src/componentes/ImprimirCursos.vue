@@ -2,8 +2,7 @@
 // IMPRIMIR VARIOS: elegir cursos sueltos, un año entero o todos, y pedir un solo PDF.
 import { computed, ref } from 'vue'
 import { useHorarios } from '../datos'
-import { imprimirHorarios } from '../impresion'
-import { avisar } from '@/avisos'
+import { abrirPdf } from '../api'
 import { cerrarVentana } from '../ventanas'
 
 const datos = useHorarios()
@@ -32,8 +31,7 @@ const alternarTodos = () => cambiar((s) => (todos.value ? s.clear() : cursos.val
 
 function generar() {
   if (!elegidos.value.size) return
-  imprimirHorarios(datos.data.value, { cursos: [...elegidos.value] })
-    .catch((e) => avisar(e.message, { tipo: 'alerta' }))
+  abrirPdf('cursos/' + (todos.value ? 'todos' : encodeURIComponent([...elegidos.value].join(','))))
   cerrarVentana()
 }
 </script>
@@ -54,7 +52,7 @@ function generar() {
     </div>
     <div class="print-cursos-footer">
       <span class="print-contador">Seleccionados: {{ elegidos.size }}</span>
-      <button type="button" class="print-generar-btn" :disabled="!elegidos.size" @click="generar">IMPRIMIR / GUARDAR PDF</button>
+      <button type="button" class="print-generar-btn" :disabled="!elegidos.size" @click="generar">GENERAR PDF</button>
     </div>
   </div>
 </template>

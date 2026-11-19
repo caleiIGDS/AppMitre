@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "appmitre-salidas",
-  "version": "2.0.0",
-  "description": "Consulta recursos, ubicaciones y fotos de inventarios autorizados y gestiona Salidas Educativas.",
+  "version": "2.1.0",
+  "description": "Consulta recursos y administra inventarios, fotos, movimientos y Salidas Educativas según el token de acceso.",
   "author": {
     "name": "Calei IGDS",
     "email": "caleigds@gmail.com"
@@ -12,7 +12,7 @@
       "interface": {
         "displayName": "Gestión",
         "shortDescription": "Recursos y Salidas Educativas",
-        "longDescription": "Consulta recursos, ubicaciones y fotos de inventarios autorizados y gestiona Salidas Educativas.",
+        "longDescription": "Consulta recursos y administra inventarios, fotos, movimientos y Salidas Educativas según el token de acceso.",
         "developerName": "Calei IGDS",
         "category": "Productivity",
         "capabilities": [],

@@ -33,6 +33,7 @@ import re
 import secrets
 import sqlite3
 import sys
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 from config import DIR_DATOS, ahora
@@ -45,6 +46,7 @@ import accesos
 import crud
 import respaldos
 import texto
+import mcp_registro
 
 # El registro. Comparte archivo con las tablas del agente (ver agente/db.py), que nunca
 # fueron de un inventario en particular.
@@ -55,7 +57,7 @@ DIR_INVENTARIOS = os.path.join(DIR_DATOS, 'inventarios')
 # dirección de la app: sus pantallas fijas (`/gestion/inventarios`, `/gestion/entrar`) y
 # sus archivos (`/gestion/assets/…`). Sin esto, un inventario llamado "entrar" quedaría
 # tapado por la pantalla de entrar. Los otros son los de las páginas que hubo antes.
-SLUGS_RESERVADOS = {'admin', 'login', 'salir', 'static', 'entrar', 'inventarios', 'assets',
+SLUGS_RESERVADOS = {'admin', 'login', 'salir', 'static', 'entrar', 'inventarios', 'assets', 'registro-mcp',
                     'api'}
 
 # Permisos que declara el área al catálogo de `accesos`. El VERBO es lo que hace que un
@@ -129,7 +131,7 @@ def conectar():
 # un inventario sin clave existe pero no lo abre nadie, que es como queda el que migró del
 # inventario único hasta que el admin le pone la suya.
 
-SCHEMA_REGISTRO = """
+SCHEMA_REGISTRO = mcp_registro.SCHEMA + """
 CREATE TABLE IF NOT EXISTS inventarios (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     slug       TEXT NOT NULL UNIQUE,
@@ -279,7 +281,7 @@ def inventario_por_id(inv_id):
     return dict(fila) if fila else None
 
 
-def crear_inventario(nombre, clave):
+def crear_inventario(nombre, clave, *, registrar_mcp=False):
     """Crea la fila y el archivo. Devuelve la fila, o None si el nombre viene vacío.
 
     La clave la pone el admin general acá y es la del inventario: no hay cambio de clave
@@ -295,40 +297,48 @@ def crear_inventario(nombre, clave):
         "INSERT INTO inventarios (slug, nombre, clave_hash, clave_ver, creado) VALUES (?,?,?,?,?)",
         (slug, nombre, _hashear(clave) if clave else None, _cifrar_clave(clave) if clave else None,
          ahora().strftime('%Y-%m-%d %H:%M:%S')))
+    if registrar_mcp:
+        fila = dict(cur.execute('SELECT * FROM inventarios WHERE slug=?', (slug,)).fetchone())
+        mcp_registro.registrar(cur, 'crear_inventario', None, fila, inv=fila, objeto=nombre)
     con.commit()
     con.close()
     init_inventario(slug)
     return inventario(slug)
 
 
-def renombrar_inventario(inv_id, nombre):
+@contextlib.contextmanager
+def _registro_escritura(con=None):
+    if con is not None:
+        yield con
+    else:
+        with contextlib.closing(conectar_registro()) as nueva, nueva:
+            yield nueva
+
+
+def renombrar_inventario(inv_id, nombre, con=None):
     """Cambia el nombre visible. El slug NO se toca: es la URL que la gente ya tiene
     guardada, y el ámbito de los permisos apunta al id, así que nada se rompe."""
     nombre = ' '.join((nombre or '').split())[:80]
     if len(nombre) < 2:
         return False
-    con = conectar_registro()
-    con.execute("UPDATE inventarios SET nombre = ? WHERE id = ?", (nombre, inv_id))
-    con.commit()
-    con.close()
+    with _registro_escritura(con) as registro:
+        registro.execute("UPDATE inventarios SET nombre = ? WHERE id = ?", (nombre, inv_id))
     return True
 
 
-def fijar_clave(inv_id, clave):
+def fijar_clave(inv_id, clave, con=None):
     """Pone (o repone) la clave del inventario. Es el botón de pánico: cambia la huella,
     así que las sesiones de quien había entrado con la anterior dejan de valer en el
     request siguiente (ver `_acceso_encargado`)."""
     if not clave:
         return False
-    con = conectar_registro()
-    con.execute("UPDATE inventarios SET clave_hash = ?, clave_ver = ? WHERE id = ?",
-                (_hashear(clave), _cifrar_clave(clave), inv_id))
-    con.commit()
-    con.close()
+    with _registro_escritura(con) as registro:
+        registro.execute("UPDATE inventarios SET clave_hash = ?, clave_ver = ? WHERE id = ?",
+                         (_hashear(clave), _cifrar_clave(clave), inv_id))
     return True
 
 
-def eliminar_inventario(inv_id):
+def eliminar_inventario(inv_id, con=None):
     """Borra el inventario entero: respalda el .db, lo borra, saca la fila del registro y
     limpia de `accesos.db` todo permiso que apuntara ahí.
 
@@ -343,10 +353,8 @@ def eliminar_inventario(inv_id):
         # El último respaldo queda: borrar un inventario por error no puede ser definitivo.
         respaldos.respaldar(ruta, f"inv{fila['id']}", TABLA_TESTIGO)
         os.remove(ruta)
-    con = conectar_registro()
-    con.execute("DELETE FROM inventarios WHERE id = ?", (inv_id,))
-    con.commit()
-    con.close()
+    with _registro_escritura(con) as registro:
+        registro.execute("DELETE FROM inventarios WHERE id = ?", (inv_id,))
     accesos.purgar_ambito(f"inv:{fila['id']}")
     return True
 
@@ -376,24 +384,23 @@ def total_recursos(slug):
 # permite al agente saber de qué inventario está hablando cuando el chat se abre en
 # `/agente` y no adentro de una ficha).
 
-_FORZADO = None
+_FORZADO = ContextVar('inventario_forzado', default=None)
 
 
 @contextlib.contextmanager
 def usando(slug):
     """Fija el inventario activo a mano. Para el arranque, `actualizar.py` y cualquier
     cosa que corra fuera de un request."""
-    global _FORZADO
-    previo, _FORZADO = _FORZADO, slug
+    token = _FORZADO.set(slug)
     try:
         yield
     finally:
-        _FORZADO = previo
+        _FORZADO.reset(token)
 
 
 def slug_activo():
-    if _FORZADO:
-        return _FORZADO
+    if _FORZADO.get():
+        return _FORZADO.get()
     if not has_request_context():
         return None
     return getattr(g, 'inv', None) or session.get('inv_activo')
@@ -530,6 +537,11 @@ TABLAS_CON_REVISION = ('recurso_bajas',)
 # El schema de UN inventario (`inventarios/<slug>.db`). El del registro, que vive en
 # gestion.db, es SCHEMA_REGISTRO — son dos bases distintas y ninguna referencia a la otra.
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS mcp_operaciones (
+    operacion TEXT PRIMARY KEY,
+    huella TEXT NOT NULL,
+    resultado TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS recursos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nombre TEXT NOT NULL,
@@ -729,7 +741,8 @@ def init_db():
     arranque y lo que mantiene viva la guarda anti-pérdida de cada archivo.
     """
     os.makedirs(DIR_INVENTARIOS, exist_ok=True)
-    respaldos.respaldar(DB_PATH, PREFIJO_BACKUP_REGISTRO, 'inventarios')
+    testigo = 'inventarios' if respaldos.tiene_datos(DB_PATH, 'inventarios') else 'mcp_historial'
+    respaldos.respaldar(DB_PATH, PREFIJO_BACKUP_REGISTRO, testigo)
     con = conectar_registro()
     con.executescript(SCHEMA_REGISTRO)
     columnas = {c[1] for c in con.execute("PRAGMA table_info(inventarios)")}
@@ -1442,7 +1455,21 @@ def api_inventarios():
             d['id'] = f['id']
             d['clave'] = clave_visible(f)
         salida.append(d)
-    return jsonify({'inventarios': salida, 'puede_administrar': admin})
+    return jsonify({'inventarios': salida, 'puede_administrar': admin,
+                    'puede_ver_registro_mcp': accesos.es_admin()})
+
+
+@bp_api_registro.get('/registro-mcp')
+def api_registro_mcp():
+    if not accesos.es_admin():
+        return accesos.denegar(PERMISO_REGISTRO, como_json=True)
+    antes = request.args.get('antes', type=int)
+    with contextlib.closing(conectar_registro()) as con:
+        datos = mcp_registro.listar(con, antes, request.args.get('inventario', '')[:100],
+                                    request.args.get('area', '')[:20], request.args.get('buscar', '')[:200])
+    respuesta = jsonify(datos)
+    respuesta.headers['Cache-Control'] = 'no-store'
+    return respuesta
 
 
 # --- Administrar la lista (sólo `inventarios.admin`) ---------------------------------

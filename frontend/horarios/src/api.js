@@ -32,3 +32,8 @@ export async function api(ruta, { metodo = 'GET', cuerpo } = {}) {
   if (!resp.ok) throw new ErrorApi(resp.status, datos)
   return datos
 }
+
+// El servidor genera los PDF con el diseño de impresión propio y reconoce la sesión.
+export function abrirPdf(ruta) {
+  window.open('/horarios/export/pdf/' + ruta, '_blank', 'noopener')
+}

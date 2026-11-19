@@ -2,13 +2,17 @@
 // Los alias de los recursos: tira de tags editable por
 // fila. Enter o coma agrega, × saca, borrar con el campo vacío saca el último. "Guardar"
 // aparece sólo en la fila que cambió. Mismo formato CSV que escribe el asistente.
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { useAlias, useGuardarAlias } from '@/gestion/datos'
 import { avisar, avisarError } from '@/avisos'
 import EstadoCarga from '@/componentes/EstadoCarga.vue'
 
-const props = defineProps({ inv: { type: String, required: true } })
+const props = defineProps({
+  inv: { type: String, required: true },
+  recursoId: { type: String, default: '' },
+})
 const alias = useAlias(() => props.inv)
+const filas = computed(() => (alias.data.value || []).filter((f) => !props.recursoId || String(f.id) === props.recursoId))
 const guardarAlias = useGuardarAlias(() => props.inv)
 
 const partir = (csv) => (csv || '').split(',').map((t) => t.trim()).filter(Boolean)
@@ -60,17 +64,17 @@ async function guardar(f) {
 
 <template>
   <div class="g-toolbar">
-    <h2>ALIAS DE RECURSOS <span v-if="alias.data.value" class="g-count">{{ alias.data.value.length }}</span></h2>
+    <h2>{{ recursoId ? 'ALIAS DEL RECURSO' : 'ALIAS DE RECURSOS' }} <span v-if="alias.data.value && !recursoId" class="g-count">{{ filas.length }}</span></h2>
     <p class="g-help">Términos alternativos para que la búsqueda encuentre un recurso aunque lo
       pidan con otro nombre. Los completa el asistente por chat, pero acá los podés agregar,
       corregir o sacar a mano.</p>
   </div>
   <EstadoCarga :consulta="alias" que="los alias" />
-  <div v-if="alias.data.value?.length" class="g-table-wrap">
+  <div v-if="filas.length" class="g-table-wrap">
     <table class="g-table g-table-alias">
       <thead><tr><th>NOMBRE</th><th>ALIAS</th></tr></thead>
       <tbody>
-        <tr v-for="f in alias.data.value" :key="f.id">
+        <tr v-for="f in filas" :key="f.id">
           <td data-label="NOMBRE">{{ f.nombre }}</td>
           <td data-label="ALIAS">
             <form v-if="borradores[f.id]" class="g-alias-form" @submit.prevent="guardar(f)">

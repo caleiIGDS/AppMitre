@@ -10,7 +10,7 @@ import {
 import { COLORES_COMPARACION } from '../calendario'
 import { leerComparacion, escribirComparacion } from '../router'
 import { useIrA } from '../navegar'
-import { imprimirHorarios } from '../impresion'
+import { abrirPdf } from '../api'
 import { verImprimirCursos } from '../ventanas'
 import { avisar } from '@/avisos'
 import Buscador from '../componentes/Buscador.vue'
@@ -103,10 +103,9 @@ function pdf(cerrar, todosPreceptores = false) {
     avisar('Primero buscá un horario.', { tipo: 'alerta' })
     return
   }
-  const seleccion = todosPreceptores ? { modo: 'planilla_preceptores' }
-    : enPlanilla.value ? { modo: 'planilla', dia: dia.value, piso: piso.value }
-      : { modo: props.modo, valor: props.valor }
-  imprimirHorarios(d.value, seleccion).catch((e) => avisar(e.message, { tipo: 'alerta' }))
+  if (todosPreceptores) abrirPdf('planilla_preceptores')
+  else if (enPlanilla.value) abrirPdf(`planilla/${encodeURIComponent(`${dia.value}|${piso.value}`)}`)
+  else abrirPdf(`${props.modo}/${encodeURIComponent(props.valor)}`)
 }
 </script>
 
@@ -133,7 +132,7 @@ function pdf(cerrar, todosPreceptores = false) {
           <template v-else>
             <button v-if="!comparando" type="button" class="slide-opcion" @click="compararDesdeAca(cerrar)">COMPARAR</button>
             <button v-if="modo === 'aula' && !enPlanilla && !comparando" type="button" class="slide-opcion" @click="abrirPlanilla(cerrar)">PLANILLA GENERAL</button>
-            <button v-if="!comparando" type="button" class="slide-opcion" @click="pdf(cerrar)">IMPRIMIR / GUARDAR PDF</button>
+            <button v-if="!comparando" type="button" class="slide-opcion" @click="pdf(cerrar)">GENERAR PDF</button>
             <button v-if="modo === 'curso'" type="button" class="slide-opcion" @click="cerrar(); verImprimirCursos()">IMPRIMIR VARIOS</button>
           </template>
         </MenuOpciones>

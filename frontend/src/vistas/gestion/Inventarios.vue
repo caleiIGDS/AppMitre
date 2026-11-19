@@ -72,6 +72,7 @@ function eliminarInventario(i) {
 <template>
   <div class="g-toolbar">
     <h2>INVENTARIOS</h2>
+    <RouterLink v-if="consulta.data.value?.puede_ver_registro_mcp" class="g-btn-outline-dark" :to="{ name: 'registro-mcp' }">REGISTRO MCP</RouterLink>
   </div>
 
   <div v-if="consulta.error.value?.status === 401" class="g-empty">

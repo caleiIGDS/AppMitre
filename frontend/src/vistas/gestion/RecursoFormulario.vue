@@ -20,6 +20,7 @@ import CampoFormulario from '@/componentes/CampoFormulario.vue'
 import EditorUnidades from './EditorUnidades.vue'
 import EditorKit from './EditorKit.vue'
 import BajaRecurso from './BajaRecurso.vue'
+import Alias from './Alias.vue'
 
 const props = defineProps({
   inv: { type: String, required: true },
@@ -229,6 +230,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', antesDeCerrar))
       </form>
 
       <template v-if="!esNuevo && recurso && m.puede_escribir">
+        <Alias v-if="m.puede_alias" :inv="inv" :recurso-id="id" />
         <EditorUnidades :inv="inv" :recurso="recurso" :motivos="m.motivos_baja || []" />
         <EditorKit :inv="inv" :recurso="recurso" />
         <BajaRecurso

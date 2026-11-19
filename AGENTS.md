@@ -197,7 +197,7 @@ dispositivo) y las búsquedas se resuelven en el navegador (`clasesDe`, `clasesD
 
 ## PDF
 
-Los calendarios y la planilla de preceptores se imprimen localmente con los datos descargados (`frontend/horarios/src/impresion.js`). Los exports de Horarios del servidor (`horarios/rutas.py`) se conservan para agentes externos con sesión o `?token=<HORARIOS_CLAVE>` codificado, sin abrir sesión; la app no depende de ellos. Salidas conserva su motor PDF independiente.
+Los PDF de Horarios se generan en el servidor (`horarios/rutas.py`, fpdf2): la app los abre con `abrirPdf()` (`frontend/horarios/src/api.js`) y requieren conexión. Calendarios y planilla general usan A4 horizontal; la planilla de preceptores, Carta vertical. Los agentes externos pueden usar sesión o `?token=<HORARIOS_CLAVE>` codificado, sin abrir sesión. Salidas conserva su motor PDF independiente.
 
 ---
 

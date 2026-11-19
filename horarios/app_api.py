@@ -11,7 +11,7 @@ resuelven ahí, sin red. Al servidor sólo le pide:
   GET  /datos       todo el horario, con ETag: si nada cambió contesta 304 sin cuerpo
   POST /actualizar  rearma escuela.db desde la planilla
 
-La app imprime localmente. Los exports PDF del servidor siguen disponibles para agentes externos con sesión o token en URL.
+La app abre los PDF generados por el servidor con la misma sesión de Horarios.
 
 Mismo aislamiento que el resto del paquete: no importa `accesos` ni nada de afuera. Los
 pedidos que escriben exigen la cabecera `X-Mitre` (defensa CSRF, igual que /app/api).

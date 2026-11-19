@@ -89,11 +89,29 @@ ninguna — ver `agent_docs/crud-motor.md`.
   de `salidas_mcp.py`; `/mcp/salidas` es un alias. Todas las llamadas requieren Bearer:
   `GESTION_MCP_TOKEN_LECTURA` consulta todos los inventarios, devolviendo solo id, nombre,
   tipo, estado y cantidad; no entrega ubicaciones, textos libres, kits, alias, unidades ni fotos.
-  `GESTION_MCP_TOKEN_ADMIN` permite el detalle completo, todas las fotos y las funciones actuales
-  de lectura y escritura de legajos de Salidas. No agrega escrituras de recursos al MCP.
+  `GESTION_MCP_TOKEN_ADMIN` permite el detalle completo, fotos, lectura y escritura de legajos de Salidas
+  y las herramientas de `gestion_mcp_admin.py`: alta y edición parcial de recursos (incluido alias),
+  bajas y reversiones con historial, unidades numeradas, movimientos, kits, fotos (subir base64 real,
+  rotar, ordenar, borrar), administración de inventarios y sus accesos. Las mutaciones de recursos
+  requieren `operacion`; `mcp_operaciones` guarda su huella y resultado en la misma transacción del
+  inventario para deduplicar reintentos. Sobre recursos existentes se exige la `revision` por recurso
+  de `consultar_recurso`, verificada bajo bloqueo SQLite; el resultado devuelve la revisión nueva.
+  Una rotación escribe un archivo nuevo y devuelve un ID de foto nuevo. Solo la subida de fotos admite
+  RPC mayores a 96 KiB, con un máximo de 24 MiB de imagen PNG/JPEG/WebP/GIF verificada.
+  Editar/eliminar inventarios exige la revisión de `consultar_administracion_inventario` y el borrado
+  confirma además el nombre. Inventarios y accesos no deduplican: consultar antes de reintentar.
   Los tokens viven en `.env`, no crean sesiones web y se revocan rotándolos. No hay OAuth,
   concesiones por dispositivo ni token exclusivo de Salidas. Sin configurar tokens, el MCP queda cerrado.
   Las herramientas se filtran por nivel y el servidor también verifica las llamadas directas.
+  El inventario forzado (`gestion.usando`) vive en un `ContextVar` para aislar solicitudes concurrentes.
+  `mcp_registro.py` guarda solo cambios efectivos en `gestion.db.mcp_historial`, junto con su escritura
+  en una transacción SQLite (ATTACH para recursos, accesos y Salidas). Excluye consultas, errores,
+  reintentos deduplicados y acciones sin cambios; conserva solo campos modificados, sin credenciales
+  ni imágenes binarias. De Salidas guarda qué campos cambiaron, sin copiar DNI o salud.
+  Se consulta en Inventarios → Registro MCP (`/gestion/registro-mcp`, API GET `/app/api/gestion/registro-mcp`),
+  exclusivamente con sesión de `GESTION_CLAVE`, sin caché persistente; admite filtros y paginación.
+  Sobrevive al borrado de inventarios y entra en `gestion-registro-*` aun sin inventarios restantes.
+  Empieza al instalar esta versión; no reconstruye cambios anteriores ni identifica personas detrás del token compartido.
 
 ## Celular
 
@@ -344,8 +362,9 @@ reconsiderar (índice, FTS). Decisión 2026-07-21 (ver `dev-log/DECISIONS.md`).
 
 **Segunda pasada por alias** (solo `recursos`): si una fila no matchea por
 nombre/descripción, `crud.py` prueba además contra `recursos.alias` — una columna oculta
-que **completa el agente, nunca el humano** (no está en `campos`, así que no aparece en el
-form web ni en la ficha de confirmación del chat — ver `agent_docs/agente-asistente.md`). No
+que completa el agente y también puede editar quien tiene `gestion.alias`, desde la lista
+de alias o al editar un recurso, con guardado independiente. Sigue fuera de `campos` y de
+la ficha de confirmación del chat (ver `agent_docs/agente-asistente.md`). No
 son sinónimos estrictos: "zapatilla" y "alargue" son cosas distintas que se confunden, y
 también entran acá. Los que matchean solo por alias se muestran **al final** de la lista,
 sin mostrar el alias (no se le muestra al humano), y nunca se mezclan con los matches normales. El mecanismo genérico (`crud.campo_alias(cfg_ent)`, análogo a

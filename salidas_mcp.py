@@ -13,6 +13,8 @@ from flask import Blueprint, abort, jsonify, request, url_for
 from config import ahora
 import salidas
 import gestion_mcp
+import gestion_mcp_admin
+import mcp_registro
 from salidas_mcp_acceso import es_admin, nivel
 from tokens_mcp import rechazar
 from texto import norm
@@ -38,13 +40,18 @@ def _huella(valor):
 def _json_limitado():
     if not request.is_json:
         abort(415)
-    cuerpo = request.stream.read(MAX_BYTES + 1)
-    if len(cuerpo) > MAX_BYTES:
+    limite = gestion_mcp_admin.MAX_FOTO * 4 // 3 + MAX_BYTES if es_admin() else MAX_BYTES
+    cuerpo = request.stream.read(limite + 1)
+    if len(cuerpo) > limite:
         abort(413)
     try:
-        return json.loads(cuerpo)
+        datos = json.loads(cuerpo)
     except (ValueError, RecursionError):
         abort(400)
+    if len(cuerpo) > MAX_BYTES and not (isinstance(datos, dict) and datos.get('method') == 'tools/call'
+            and isinstance(datos.get('params'), dict) and datos['params'].get('name') == 'subir_foto_recurso'):
+        abort(413)
+    return datos
 
 
 def _texto(v, limite=12000):
@@ -305,6 +312,7 @@ def _guardar_directo(crear, args, valores):
     elif type(id) is not int or not 0 < id < 2**63 or not isinstance(args['revision'], str):
         raise ValueError('Se requiere el ID y la revisión del legajo consultado.')
     with closing(salidas.conectar()) as con, con:
+        mcp_registro.adjuntar(con)
         con.execute('BEGIN IMMEDIATE')
         if crear:
             anterior = con.execute('SELECT * FROM salidas_mcp_creaciones WHERE operacion=?', (operacion,)).fetchone()
@@ -328,6 +336,7 @@ def _guardar_directo(crear, args, valores):
             vi = datos['anexos'].get('VI') or {}
             if vi.get('lugares_estadia'):
                 vi.setdefault('_lugares_estadia_manual', True)
+        antes = None if crear else {k: _leer_campo(datos, k) for k in valores}
         _aplicar_campos(datos, valores)
         comunes = datos['datos_comunes']
         if comunes.get('fecha_salida') and comunes.get('fecha_regreso') and comunes['fecha_regreso'] < comunes['fecha_salida']:
@@ -337,6 +346,13 @@ def _guardar_directo(crear, args, valores):
         if crear:
             con.execute('INSERT INTO salidas_mcp_creaciones VALUES (?,?,?)', (operacion, pedido, id))
         fila = con.execute('SELECT * FROM salidas WHERE id=?', (id,)).fetchone()
+        despues = {k: _leer_campo(datos, k) for k in valores}
+        if antes != despues:
+            # El historial indica qué campos cambiaron, sin duplicar DNI o datos de salud.
+            cambiados = [k for k in valores if crear or antes.get(k) != despues.get(k)]
+            mcp_registro.registrar(con.cursor(), 'crear_salida' if crear else 'editar_salida',
+                                   None if crear else {'id': id}, {'id': id, 'campos_modificados': cambiados},
+                                   objeto=fila['nombre_proyecto'], operacion=args.get('operacion', ''), adjunto=True)
         return {**_resumen(fila), 'estado': 'creada' if crear else 'editada'}
 
 
@@ -415,7 +431,7 @@ def endpoint():
         solicitada = params.get('protocolVersion')
         return responder({'protocolVersion': solicitada if solicitada in VERSIONES else VERSIONES[-1],
                           'capabilities': {'tools': {'listChanged': False}},
-                          'serverInfo': {'name': 'appmitre-gestion', 'version': '2.0.0'},
+                          'serverInfo': {'name': 'appmitre-gestion', 'version': '2.1.0'},
                           'instructions': INSTRUCCIONES + ' ' + gestion_mcp.INSTRUCCIONES})
     if metodo == 'ping':
         return responder({})
@@ -426,8 +442,16 @@ def endpoint():
     args = params.get('arguments', {})
     if not isinstance(args, dict) or not isinstance(params.get('name'), str):
         return responder(error=(-32602, 'Argumentos no válidos.'))
-    if (params['name'] in PROTEGIDAS or params['name'] == 'pedir_fotos_recursos') and not es_admin():
+    if (params['name'] in PROTEGIDAS or params['name'] == 'pedir_fotos_recursos'
+            or params['name'] in gestion_mcp_admin.NOMBRES) and not es_admin():
         return rechazar(admin=True)
+    if params['name'] in gestion_mcp_admin.NOMBRES:
+        try:
+            datos = gestion_mcp_admin.llamar(params['name'], args)
+            return responder({'content': [{'type': 'text', 'text': json.dumps(datos, ensure_ascii=False)}],
+                              'structuredContent': datos, 'isError': False})
+        except ValueError as error:
+            return responder({'content': [{'type': 'text', 'text': str(error)}], 'isError': True})
     if params['name'] in gestion_mcp.NOMBRES:
         try:
             datos, imagenes = gestion_mcp.llamar(params['name'], args)

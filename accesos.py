@@ -649,7 +649,7 @@ def _ahora_txt():
     return ahora().strftime('%Y-%m-%d %H:%M:%S')
 
 
-def crear_invitacion(etiqueta, perfil, permisos_lista, multiuso=False, ambito=None):
+def crear_invitacion(etiqueta, perfil, permisos_lista, multiuso=False, ambito=None, con=None):
     """Un link, de un solo uso o público. Devuelve el token.
 
     Los permisos se congelan acá: si mañana cambia el preset del perfil, este link sigue
@@ -664,7 +664,8 @@ def crear_invitacion(etiqueta, perfil, permisos_lista, multiuso=False, ambito=No
     token = secrets.token_urlsafe(32)
     creada = ahora()
     dias = INVITACION_DIAS_MULTIUSO if multiuso else INVITACION_DIAS
-    con = conectar()
+    propia = con is None
+    con = con if con is not None else conectar()
     con.execute(
         "INSERT INTO invitaciones (token, etiqueta, perfil, permisos, creada, expira, multiuso) "
         "VALUES (?,?,?,?,?,?,?)",
@@ -672,8 +673,9 @@ def crear_invitacion(etiqueta, perfil, permisos_lista, multiuso=False, ambito=No
          creada.strftime('%Y-%m-%d %H:%M:%S'),
          (creada + timedelta(days=dias)).strftime('%Y-%m-%d %H:%M:%S'),
          1 if multiuso else 0))
-    con.commit()
-    con.close()
+    if propia:
+        con.commit()
+        con.close()
     return token
 
 
@@ -813,18 +815,21 @@ def revocar(disp_id, revocar_ahora=True):
     con.close()
 
 
-def borrar_invitacion(inv_id, ambito=None):
+def borrar_invitacion(inv_id, ambito=None, con=None):
     """Anula un link sin usar. Con `ambito`, sólo si el link es de ese compartimento: un
     encargado no puede anular una invitación del inventario de al lado por adivinar un id."""
-    con = conectar()
+    propia = con is None
+    con = con if con is not None else conectar()
     if ambito:
         fila = con.execute("SELECT permisos FROM invitaciones WHERE id = ?", (inv_id,)).fetchone()
         if fila is None or not _propios(json.loads(fila['permisos']), ambito):
-            con.close()
+            if propia:
+                con.close()
             return False
     con.execute("DELETE FROM invitaciones WHERE id = ? AND usada IS NULL", (inv_id,))
-    con.commit()
-    con.close()
+    if propia:
+        con.commit()
+        con.close()
     return True
 
 
@@ -855,7 +860,7 @@ def purgar_ambito(ambito):
     con.close()
 
 
-def quitar_ambito(disp_id, ambito):
+def quitar_ambito(disp_id, ambito, con=None):
     """Le saca a un dispositivo TODAS las claves de un compartimento, y nada más.
 
     Es el "revocar" del panel de un encargado, y no puede ser el revocar de siempre: quien
@@ -863,25 +868,29 @@ def quitar_ambito(disp_id, ambito):
     al laboratorio. Si al dispositivo no le queda ninguna clave, ahí sí se revoca la fila
     entera — un acceso sin permisos no es un acceso.
     """
-    con = conectar()
+    propia = con is None
+    con = con if con is not None else conectar()
     fila = con.execute("SELECT permisos FROM dispositivos WHERE id = ?", (disp_id,)).fetchone()
     if fila is None:
-        con.close()
+        if propia:
+            con.close()
         return False
     guardados = json.loads(fila['permisos'])
     quedan = [c for c in guardados if sin_ambito(c)[0] != ambito]
     if len(quedan) == len(guardados):
         # No tenía ninguna clave de acá: no hay nada que quitar y este panel no tiene por
         # qué tocarle la fila (pisarle el perfil le cambiaría la etiqueta en /accesos).
-        con.close()
+        if propia:
+            con.close()
         return False
     con.execute("UPDATE dispositivos SET permisos = ?, perfil = ? WHERE id = ?",
                 (json.dumps(sorted(set(quedan))), 'custom', disp_id))
     if not quedan:
         con.execute("UPDATE dispositivos SET revocado = ? WHERE id = ?",
                     (_ahora_txt(), disp_id))
-    con.commit()
-    con.close()
+    if propia:
+        con.commit()
+        con.close()
     return True
 
 
