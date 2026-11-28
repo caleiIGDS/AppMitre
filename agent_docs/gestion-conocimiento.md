@@ -9,7 +9,7 @@ viven en la propia base (columna `fotos`, ver abajo).
 
 Desde el 2026-09-02 el área no tiene UNA base sino una por inventario. `gestion.db` quedó
 como el **registro** (la tabla `inventarios`, más las tablas del asistente que siempre
-vivieron ahí) y cada inventario es `database/inventarios/<slug>.db` con sus cuatro
+vivieron ahí) y cada inventario es `database/inventarios/<slug>.db` con sus propias
 tablas. Como todas las bases del proyecto, viven en `database/` (ver `database/LEEME.md`).
 
 Todo se usa desde la app instalable (`/gestion/`, ver `agent_docs/app-instalable.md`);
@@ -148,6 +148,7 @@ lo único que cambia es CSS, más un script que reubica bloques. Es común a las
 | `recursos` | id, nombre, tipo, descripcion, estado, cantidad, valor, fecha_revision, **fotos**, **alias** |
 | `recurso_unidades` | recurso_id, numero, ubicacion (`UNIQUE(recurso_id, numero)`) — **qué unidades existen** y dónde está cada una, ver abajo |
 | `kit_items` | id, recurso_id, titulo, cantidad, recurso_asignado — los sub-recursos de un kit, ver abajo |
+| `recurso_pdfs` | id, recurso_id, nombre, url — varios manuales por recurso, enlazados a archivos públicos de Drive |
 | `recurso_bajas` | id, recurso_id, recurso_nombre, motivo, detalle, fecha, numero, revertida — el registro de bajas; `numero` NULL = recurso entero, con valor = esa unidad puntual, ver abajo |
 
 **Unidades y `cantidad`** (`recurso_unidades`): `recurso_unidades` es la **fuente de verdad de qué
@@ -339,6 +340,7 @@ tabla se escriben cortas. El CRUD genérico lo pone `crud.registrar_api`; el res
 | `/recursos/<id>/unidades/agregar` · `/eliminar` | POST | Unidades por `numeros`; eliminar exige `motivo` y nunca borra la última |
 | `/recursos/<id>/unidades/mover` · `/quitar` | POST | Fijar lugar de unidades / marcar "sin ubicar" |
 | `/recursos/<id>/kit` · `/kit/<item_id>` | POST/PUT/DELETE | Sub-recursos del kit |
+| `/recursos/<id>/pdfs` · `/pdfs/<pdf_id>` | POST/PUT/DELETE | Agregar, editar o quitar un PDF (`nombre`, `url` HTTPS de `drive.google.com`); exige `gestion.editar` y devuelve el recurso completo con `pdfs: [{id, nombre, url}]` |
 | `/alias` · `/alias/<id>` | GET/PUT | Tabla NOMBRE / ALIAS (`gestion.alias`) |
 | `/bajas` · `/bajas/<baja_id>/revertir` | GET/POST | Registro de bajas (`gestion.auditoria`) / revertir la baja de una unidad |
 | `/accesos` | GET | Panel del encargado (`gestion.accesos`): dispositivos, links activos, perfiles y permisos |
@@ -389,8 +391,12 @@ click abre la ficha del kit. Heredan los
 filtros de su kit (ubicación, estado, revisión, baja): un kit dado de baja no muestra los suyos.
 
 Secciones del detalle (`secciones_detalle`, las usa el asistente; la ficha de la app muestra lo mismo): recurso → **Ubicación** (la lista de
-unidades, siempre presente) y **Sub-recursos (kit)** (los `kit_items` del recurso, sólo de
-lectura y sólo si tiene alguno).
+unidades, siempre presente), **Sub-recursos (kit)** y **Manuales PDF** (sólo si tienen elementos).
+Los PDF se administran desde EDITAR, con guardado independiente por enlace; la ficha abre cada
+uno por su nombre en otra pestaña. Se guarda el enlace, no el archivo: debe compartirse en Drive
+como “Cualquier persona con el enlace”; la app no comprueba ese permiso ni descarga el PDF.
+Los cambios suben la versión y el ETag del recurso, y su revisión MCP; los enlaces se incluyen
+en el detalle del asistente y la consulta MCP de administración.
 
 ## Respaldos (`database/backups/`)
 

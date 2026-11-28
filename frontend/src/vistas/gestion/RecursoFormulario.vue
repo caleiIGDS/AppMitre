@@ -19,6 +19,7 @@ import EstadoCarga from '@/componentes/EstadoCarga.vue'
 import CampoFormulario from '@/componentes/CampoFormulario.vue'
 import EditorUnidades from './EditorUnidades.vue'
 import EditorKit from './EditorKit.vue'
+import EditorPdfs from './EditorPdfs.vue'
 import BajaRecurso from './BajaRecurso.vue'
 import Alias from './Alias.vue'
 
@@ -233,6 +234,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', antesDeCerrar))
         <Alias v-if="m.puede_alias" :inv="inv" :recurso-id="id" />
         <EditorUnidades :inv="inv" :recurso="recurso" :motivos="m.motivos_baja || []" />
         <EditorKit :inv="inv" :recurso="recurso" />
+        <EditorPdfs :inv="inv" :recurso="recurso" />
         <BajaRecurso
           :inv="inv" :recurso="recurso" :singular="entidad?.singular" :estado-baja="m.estado_baja"
           :motivos="m.motivos_baja || []" @hecho="despuesDeLaBaja"

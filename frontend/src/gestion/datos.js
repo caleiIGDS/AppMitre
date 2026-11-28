@@ -175,6 +175,13 @@ export const useEliminarKitItem = (inv) => mutacionRecurso(
 export const useSubirFoto = (inv) => mutacionRecurso(inv, (b, { id, archivo }) =>
   api(`${b}/recursos/${id}/fotos`, { metodo: 'POST', archivo }))
 
+export const useGuardarPdf = (inv) => mutacionRecurso(inv, (b, { id, pdf }) => pdf.id
+  ? api(`${b}/recursos/${id}/pdfs/${pdf.id}`, { metodo: 'PUT', cuerpo: pdf })
+  : api(`${b}/recursos/${id}/pdfs`, json(pdf)))
+
+export const useEliminarPdf = (inv) => mutacionRecurso(inv, (b, { id, pdfId }) =>
+  api(`${b}/recursos/${id}/pdfs/${pdfId}`, { metodo: 'DELETE' }))
+
 export const useEliminarFoto = (inv) => mutacionRecurso(
   inv,
   (b, { id, foto }) => api(`${b}/recursos/${id}/fotos/${foto.id}`, { metodo: 'DELETE' }),

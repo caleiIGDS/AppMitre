@@ -115,6 +115,16 @@ function rotar(foto, imagen) {
         </div>
       </template>
 
+      <template v-if="recurso.pdfs?.length">
+        <div class="g-ficha-bar"><span>MANUALES PDF</span></div>
+        <div class="g-ficha-seccion recurso-pdfs">
+          <a v-for="pdf in recurso.pdfs" :key="pdf.id" :href="pdf.url"
+            class="g-btn-outline-dark" target="_blank" rel="noopener noreferrer">
+            {{ pdf.nombre }} ↗
+          </a>
+        </div>
+      </template>
+
       <div class="g-ficha-bar"><span>Detalle</span></div>
       <div class="g-ficha-detalle">
         <span v-if="recurso.descripcion">{{ recurso.descripcion }}</span>
@@ -128,3 +138,8 @@ function rotar(foto, imagen) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.recurso-pdfs { display: flex; flex-wrap: wrap; gap: 10px; }
+.recurso-pdfs a { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+</style>

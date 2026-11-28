@@ -33,6 +33,7 @@ def revision_recurso(cur, rid):
     datos['unidades'] = [dict(u) for u in cur.execute(
         'SELECT numero, ubicacion FROM recurso_unidades WHERE recurso_id=? ORDER BY numero', (rid,))]
     datos['kit'] = gestion.kit_items_recurso(cur, rid)
+    datos['pdfs'] = gestion.pdfs_recurso(cur, rid)
     revision = hashlib.sha256(json.dumps(datos, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return datos, revision
 
@@ -116,7 +117,8 @@ def llamar(nombre, args):
                 dato['alias'] = r['alias']
             dato.update(cantidad=len(unidades))
             if incluir_alias:
-                dato.update(ubicaciones=lugares, kit=gestion.kit_items_recurso(con.cursor(), r['id']))
+                dato.update(ubicaciones=lugares, kit=gestion.kit_items_recurso(con.cursor(), r['id']),
+                            pdfs=gestion.pdfs_recurso(con.cursor(), r['id']))
             else:
                 dato.pop('descripcion', None)
             if nombre == 'consultar_recurso' and incluir_alias:

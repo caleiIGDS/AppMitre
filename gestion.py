@@ -32,6 +32,7 @@ import os
 import re
 import secrets
 import sqlite3
+from urllib.parse import urlsplit
 import sys
 from contextvars import ContextVar
 from datetime import datetime, timedelta
@@ -526,7 +527,8 @@ ENTIDADES = {
 # relaciones M2M de verdad (son el desglose por unidad y los sub-recursos de un kit, ver
 # más abajo) pero el mecanismo de limpieza es idéntico: borrar filas por `recurso_id`.
 LIMPIEZA_M2M = {
-    'recursos': [('recurso_unidades', 'recurso_id'), ('kit_items', 'recurso_id')],
+    'recursos': [('recurso_unidades', 'recurso_id'), ('kit_items', 'recurso_id'),
+                 ('recurso_pdfs', 'recurso_id')],
 }
 
 # El registro de bajas no es hijo de una fila (sobrevive a la fila), pero lo que devuelve
@@ -566,6 +568,12 @@ CREATE TABLE IF NOT EXISTS kit_items (
     titulo TEXT NOT NULL,
     cantidad TEXT DEFAULT '',
     recurso_asignado TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS recurso_pdfs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    recurso_id INTEGER NOT NULL,
+    nombre TEXT NOT NULL,
+    url TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS recurso_bajas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -728,7 +736,17 @@ def secciones_detalle(slug, id, cur):
         secciones.append({'titulo': 'Sub-recursos (kit)', 'slug': None,
                           'items': kit_items_recurso(cur, id), 'tipo': 'kit_items',
                           'oculto_si_vacio': True})
+        secciones.append({'titulo': 'Manuales PDF', 'slug': None,
+                          'items': [{'nombre': p['nombre'], 'url': p['url']}
+                                    for p in pdfs_recurso(cur, id)],
+                          'oculto_si_vacio': True})
     return secciones
+
+
+def pdfs_recurso(cur, rid):
+    return [dict(p) for p in cur.execute(
+        'SELECT id, nombre, url FROM recurso_pdfs WHERE recurso_id = ? ORDER BY id',
+        (rid,)).fetchall()]
 
 
 def init_db():
@@ -1398,6 +1416,7 @@ def api_serializar(slug, filas, cur):
     for fila in filas:
         fila['unidades'] = lugares_recurso_agrupado(cur, fila['id'])
         fila['kit'] = kit_items_recurso(cur, fila['id'])
+        fila['pdfs'] = pdfs_recurso(cur, fila['id'])
         fila['dias_revision'] = _dias_sin_revisar(fila.get('fecha_revision'))
 
 
@@ -1650,6 +1669,56 @@ def api_unidades_quitar(id):
         return _api_no_existe()
     con.executemany("UPDATE recurso_unidades SET ubicacion = '' WHERE recurso_id = ? AND numero = ?",
                     [(id, n) for n in nums])
+    return _api_recurso(con, id)
+
+
+def _api_pdf_campos(datos):
+    nombre, url = (str(datos.get(k) or '').strip() for k in ('nombre', 'url'))
+    if not nombre:
+        raise ValueError('Indicá el nombre del PDF.')
+    try:
+        enlace = urlsplit(url)
+        valido = (enlace.scheme == 'https' and enlace.hostname == 'drive.google.com'
+                  and not enlace.username and not enlace.password and enlace.port in (None, 443)
+                  and not any(c.isspace() or ord(c) < 32 for c in url))
+    except ValueError:
+        valido = False
+    if not valido:
+        raise ValueError('Pegá un enlace HTTPS de Google Drive al PDF público.')
+    return nombre, url
+
+
+@bp_api.post('/recursos/<int:id>/pdfs')
+@bp_api.put('/recursos/<int:id>/pdfs/<int:pdf_id>')
+@accesos.requiere(PERMISO_ESCRITURA, como_json=True)
+def api_pdf_guardar(id, pdf_id=None):
+    try:
+        nombre, url = _api_pdf_campos(_api_cuerpo())
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 422
+    con = _api_con_recurso(id)
+    if con is None:
+        return _api_no_existe()
+    if pdf_id is None:
+        con.execute('INSERT INTO recurso_pdfs (recurso_id, nombre, url) VALUES (?, ?, ?)',
+                    (id, nombre, url))
+    elif not con.execute('UPDATE recurso_pdfs SET nombre = ?, url = ? WHERE id = ? AND recurso_id = ?',
+                         (nombre, url, pdf_id, id)).rowcount:
+        con.close()
+        return jsonify({'error': 'Ese PDF ya no existe.'}), 404
+    return _api_recurso(con, id)
+
+
+@bp_api.delete('/recursos/<int:id>/pdfs/<int:pdf_id>')
+@accesos.requiere(PERMISO_ESCRITURA, como_json=True)
+def api_pdf_eliminar(id, pdf_id):
+    con = _api_con_recurso(id)
+    if con is None:
+        return _api_no_existe()
+    if not con.execute('DELETE FROM recurso_pdfs WHERE id = ? AND recurso_id = ?',
+                       (pdf_id, id)).rowcount:
+        con.close()
+        return jsonify({'error': 'Ese PDF ya no existe.'}), 404
     return _api_recurso(con, id)
 
 
