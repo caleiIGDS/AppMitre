@@ -65,11 +65,21 @@ const filas = computed(() => recursos.data.value || [])
 watch(() => recursos.data.value, (lista) => { if (lista) precargarFotos(lista) }, { immediate: true })
 const totalActivos = computed(() => filas.value.filter((r) => r.estado !== ESTADO_BAJA.value).length)
 
+// Las ubicaciones salen del mismo grupo que se está consultando: las de recursos dados
+// de baja no quedan como opciones vacías en el inventario activo.
+const filasPorBaja = computed(() => filas.value.filter((r) =>
+  (r.estado === ESTADO_BAJA.value) === !!baja.value))
 const lugares = computed(() => {
   const todos = new Set()
-  for (const r of filas.value) for (const g of r.unidades) if (g.ubicacion !== 'Sin ubicar') todos.add(g.ubicacion)
-  return [...todos].sort((a, b) => norm(a).localeCompare(norm(b)))
+  for (const r of filasPorBaja.value) for (const g of r.unidades) if (g.numeros.length) todos.add(g.ubicacion)
+  const ubicados = [...todos].filter((l) => l !== 'Sin ubicar')
+    .sort((a, b) => norm(a).localeCompare(norm(b)))
+  return todos.has('Sin ubicar') ? [...ubicados, 'Sin ubicar'] : ubicados
 })
+// Una URL guardada o un movimiento pueden dejar seleccionado un lugar que quedó vacío.
+watch([lugares, lugar], () => {
+  if (recursos.data.value && lugar.value && !lugares.value.includes(lugar.value)) lugar.value = ''
+}, { immediate: true })
 
 const qNorm = computed(() => norm(textoFiltro.value))
 
@@ -89,10 +99,7 @@ const visibles = computed(() => {
 // Los sub-recursos los heredan de su kit: un kit dado de baja no muestra los suyos.
 const pasanFiltros = computed(() => {
   const umbral = mesesVivo.value * (m.value.dias_por_mes || 30.5)
-  return filas.value.filter((r) => {
-    // "Sólo dados de baja" es excluyente; sin él, los dados de baja no aparecen.
-    const deBaja = r.estado === ESTADO_BAJA.value
-    if (baja.value ? !deBaja : deBaja) return false
+  return filasPorBaja.value.filter((r) => {
     if (lugar.value && !r.unidades.some((g) => g.ubicacion === lugar.value)) return false
     if (estado.value && r.estado !== estado.value) return false
     // dias_revision null = fecha corta sin año: nunca alcanza un umbral > 0.
@@ -244,7 +251,7 @@ function abrir(r, evento) {
 
     <div v-if="filas.length" id="panel-filtros" ref="panel" class="g-filtros" :class="{ 'g-filtros-abierta': filtrosAbiertos }">
       <span class="g-filtros-label">Filtros</span>
-      <select v-if="lugares.length" v-model="lugar" class="g-filtro-select" aria-label="Filtrar por ubicación">
+      <select v-if="lugares.length || lugar" v-model="lugar" class="g-filtro-select" aria-label="Filtrar por ubicación">
         <option value="">Ubicación: todas</option>
         <option v-for="l in lugares" :key="l" :value="l">{{ l }}</option>
       </select>

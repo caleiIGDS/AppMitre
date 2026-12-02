@@ -30,13 +30,15 @@ const specs = computed(() => campos.value.filter((c) =>
   !['nombre', 'descripcion', 'tipo'].includes(c.nombre) && recurso.value?.[c.nombre]))
 const listado = computed(() => ({ name: 'recursos', params: { inv: props.inv } }))
 
-// Sugerencias para "Mover acá": los lugares habituales más todos los que ya se usan en
-// este inventario, así un lugar nuevo aparece apenas se carga una vez.
+// Sugerir sólo lugares con unidades activas. Un destino nuevo se puede escribir a mano;
+// al mover la última unidad fuera de un lugar, deja de sugerirse.
 const lugares = computed(() => {
   const todos = new Map()
   const sumar = (l) => { if (l && l !== 'Sin ubicar' && !todos.has(norm(l))) todos.set(norm(l), l) }
-  for (const l of m.value.lugares_sugeridos || []) sumar(l)
-  for (const r of consulta.data.value || []) for (const g of r.unidades) sumar(g.ubicacion)
+  for (const r of consulta.data.value || []) {
+    if (r.estado === (m.value.estado_baja || 'Dado de baja')) continue
+    for (const g of r.unidades) if (g.numeros.length) sumar(g.ubicacion)
+  }
   return [...todos.values()].sort((a, b) => norm(a).localeCompare(norm(b)))
 })
 
