@@ -313,15 +313,6 @@ def _validar_intervalo(inicio, fin, contexto):
         raise ValueError(f"El fin debe ser posterior al inicio en {contexto}")
 
 
-def _validar_fila_clase(row, contexto):
-    if None in row or any(not str(row.get(k) or '').strip()
-                          for k in ('curso', 'division', 'materia', 'dia', 'hora_inicio', 'hora_fin')):
-        raise ValueError(f"Fila incompleta en {contexto}")
-    if not _dia_canonico(row['dia']) and eliminar_acentos(row['dia']).lower().strip() not in ('sabado', 'domingo'):
-        raise ValueError(f"Día inválido en {contexto}: {row['dia']!r}")
-    _validar_intervalo(row['hora_inicio'], row['hora_fin'], contexto)
-
-
 def actualizar_desde_sheets(sheet_id, gids, gid_preceptores, gid_personal):
     """Prepara las tres tablas en memoria; sólo publica una carga completa y válida.
 
@@ -368,10 +359,12 @@ def cargar_desde_sheets(sheet_id, gids, con=None):
             _validar_encabezados(reader, {'curso', 'division', 'materia', 'profesor', 'aula',
                                          'dia', 'hora_inicio', 'hora_fin'}, nombre)
 
-            for numero, row in enumerate(reader, 2):
-                if not any(str(v or '').strip() for v in row.values()):
+            for row in reader:
+                # Los checkboxes y las columnas extra no convierten un separador en clase.
+                if not any(str(row.get(k) or '').strip() for k in (
+                        'curso', 'division', 'materia', 'profesor', 'aula',
+                        'dia', 'hora_inicio', 'hora_fin')):
                     continue
-                _validar_fila_clase(row, f"{nombre}, fila {numero}")
                 profesor = limpiar_profesor(row.get('profesor', ''))
                 aula = limpiar_aula(row.get('aula', ''))
                 inicio = row.get('hora_inicio', '')

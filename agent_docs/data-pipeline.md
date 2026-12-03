@@ -41,7 +41,7 @@ Todo el pipeline vive en `horarios/datos.py` (ex-`database.py`). Se dispara en d
 Itera sobre `GIDS_CURSOS` (las hojas de 1ro a 7mo) y por cada hoja:
 1. Descarga el CSV.
 2. Lee con `csv.DictReader` (acceso por nombre de columna, no por índice).
-3. Verifica encabezados y filas, aplica la normalización existente y hace `INSERT INTO clases` en la copia privada. Los loaders aceptan una conexión opcional; quien la proporciona controla commit y cierre.
+3. Verifica encabezados, omite las filas sin datos de clase (curso, división, materia, profesor, aula, día e inicio/fin; los checkboxes y columnas extra no cuentan), aplica la normalización existente y hace `INSERT INTO clases` en la copia privada, sin exigir campos completos ni validar días u horas de las clases. Los loaders aceptan una conexión opcional; quien la proporciona controla commit y cierre.
 
 ### Columnas esperadas en el CSV de clases
 
@@ -182,6 +182,6 @@ No hay nada más que cambiar en el código para un año adicional.
 ## Comportamiento ante errores
 
 - **Sheets caído / proxy sin permisos / firma inválida**: `descargar_sheet()` lanza (`ProxyError` es inmediato; un fallo de red reintenta 3 veces). Los tres loaders envuelven el error nombrando la hoja y lo propagan → `/app-horarios/api/actualizar` devuelve HTTP 500 con el motivo concreto en `message`. La carga temporal se descarta y las tres tablas del servidor conservan el snapshot anterior. La publicación usa una sola transacción, y `/datos` lee todas las tablas en una sola transacción para no mezclar versiones.
-- **CSV malformado**: se rechazan encabezados requeridos faltantes/repetidos, layout de preceptores incorrecto, clases incompletas e intervalos no interpretables o no crecientes. Las filas vacías se ignoran; se conservan las formas legacy ya interpretadas (`H:MM`, segundos, `16:60`) y los días de fin de semana que la grilla semanal no muestra, sin reescribirlos.
-- **Campos `hora_inicio`/`hora_fin` vacíos en clases**: la carga falla antes de publicar; no se infieren horas de fin. Una carga sin ninguna clase también se rechaza para conservar el último horario.
+- **CSV malformado**: se rechazan encabezados requeridos faltantes/repetidos, layout de preceptores incorrecto e intervalos no interpretables o no crecientes del personal no docente. Las clases se cargan sin validar sus campos; las filas de separación se ignoran aunque contengan checkboxes.
+- **Campos `hora_inicio`/`hora_fin` vacíos en clases**: se conservan vacíos, sin inferir horas de fin. Una carga sin ninguna clase se rechaza para conservar el último horario.
 - **Producción (PythonAnywhere/WSGI)**: el bloque `__main__` no corre al importar el módulo. En un deploy nuevo la DB está vacía → primera petición falla. Disparar `/app-horarios/api/actualizar` para inicializar. Solución estructural pendiente: ver `dev-log/tasks/TODO.md` #1.

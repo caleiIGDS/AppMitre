@@ -103,8 +103,6 @@ class ActualizacionSegura(unittest.TestCase):
     def test_csv_invalidos_y_carga_vacia_conservan_el_snapshot(self):
         malos = [
             ('1', 'curso,materia\n1,INCOMPLETA\n'),
-            ('2', hojas('NUEVO')['2'].replace('12:00', '10:00')),
-            ('2', hojas('NUEVO')['2'].replace('10:00', '16:60')),
             ('p', 'respuesta inesperada\n'),
             ('n', hojas('NUEVO')['n'].replace('08:00', '')),
         ]
@@ -125,6 +123,34 @@ class ActualizacionSegura(unittest.TestCase):
         self.assertIn('Sábado', str(actual))
         self.assertIn('16:60', str(actual))
         self.assertIn('18:00:00', str(actual))
+
+    def test_separadores_entre_cursos_no_aportan_clases(self):
+        contenido = hojas('NUEVO')
+        clase = ['1', 'A', 'MATEMATICA', 'DOCENTE', '11', 'Lunes', '07:40', '09:40']
+        contenido['1'] = csv_texto([
+            CLASES + ['superposicion', 'suplente_activo', 'nota'],
+            clase + ['', '', ''],
+            [''] * 11,
+            [' '] * 8 + ['FALSE', 'FALSE', ''],
+            [''] * 8 + ['FALSO', 'FALSO', 'Separador'],
+            ['1', 'B'] + clase[2:] + ['', '', ''],
+        ])
+        self.publicar(contenido)
+        clases = self.snapshot()['clases']
+        self.assertEqual(len(clases), 3)
+        self.assertEqual([fila[1] for fila in clases], ['A', 'B', 'B'])
+
+    def test_filas_de_clases_se_cargan_sin_validacion_de_campos(self):
+        contenido = hojas('NUEVO')
+        contenido['1'] = csv_texto([CLASES,
+            ['1', 'A', '', '', '', '', '', ''],
+            ['1', 'B', 'MATERIA', '', '', 'A definir', '10:00', '10:00'],
+        ])
+        self.publicar(contenido)
+        clases = self.snapshot()['clases']
+        self.assertEqual(len(clases), 3)
+        self.assertEqual(clases[0][:3], ('1', 'A', ''))
+        self.assertEqual(clases[1][11:14], ('A definir', '10:00', '10:00'))
 
     def test_error_al_publicar_revierte_tambien_las_tablas_ya_reemplazadas(self):
         with closing(sqlite3.connect(self.db)) as con, con:
